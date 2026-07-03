@@ -5,7 +5,7 @@ import 'highlight.js/styles/github-dark.css';
 import { CryptoService } from './crypto.js';
 import './App.css';
 
-const API_BASE = 'http://localhost:8080';
+const API_BASE = import.meta.env.VITE_API_BASE || 'http://localhost:8080';
 
 // ─── Client-Side Code Block Highlighter ──────────────────────────────────────
 // Identical to server-side processCodeBlocks. Applied BEFORE encryption on DMs.
