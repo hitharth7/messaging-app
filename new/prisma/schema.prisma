@@ -1,0 +1,94 @@
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+enum RoomType {
+  DIRECT
+  GROUP
+  CONTEST
+}
+
+enum Role {
+  OWNER
+  ADMIN
+  MEMBER
+}
+
+enum DeliveryStatus {
+  SENT
+  DELIVERED
+  READ
+}
+
+model User {
+  id              String   @id @default(uuid())
+  username        String   @unique
+  email           String   @unique
+  passwordHash    String
+  publicKey       String?  // Stores the WebCrypto ECDH public key for E2EE (optional)
+  avatarUrl       String?  // Base64 data URL for profile photo (optional)
+  createdAt       DateTime @default(now())
+
+  messages        Message[]
+  participations  Participant[]
+  messageStatuses MessageDelivery[]
+}
+
+model Room {
+  id                 String   @id @default(uuid())
+  name               String?
+  type               RoomType @default(GROUP)
+  
+  // Contest Room specific fields
+  pinnedProblemUrl   String?
+  expiresAt          DateTime? 
+
+  createdAt          DateTime @default(now())
+
+  messages           Message[]
+  participants       Participant[]
+}
+
+model Participant {
+  id        String   @id @default(uuid())
+  userId    String
+  roomId    String
+  role      Role     @default(MEMBER)
+  joinedAt  DateTime @default(now())
+
+  user      User     @relation(fields: [userId], references: [id])
+  room      Room     @relation(fields: [roomId], references: [id])
+
+  @@unique([userId, roomId]) // A user can only join a room once
+}
+
+model Message {
+  id        String   @id @default(uuid())
+  content   String   // This will strictly store AES-GCM ciphertext
+  roomId    String
+  senderId  String
+  createdAt DateTime @default(now())
+
+  room      Room     @relation(fields: [roomId], references: [id])
+  sender    User     @relation(fields: [senderId], references: [id])
+  
+  deliveryStatuses MessageDelivery[]
+}
+
+model MessageDelivery {
+  id        String   @id @default(uuid())
+  messageId String
+  userId    String   // The recipient's ID
+  status    DeliveryStatus @default(SENT)
+  updatedAt DateTime @updatedAt
+
+  message   Message  @relation(fields: [messageId], references: [id], onDelete: Cascade)
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([messageId, userId]) // Track one status per recipient per message
+}

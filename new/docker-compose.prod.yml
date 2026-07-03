@@ -1,0 +1,91 @@
+services:
+  zookeeper:
+    image: confluentinc/cp-zookeeper:7.5.0
+    environment:
+      ZOOKEEPER_CLIENT_PORT: 2181
+    networks:
+      - devroom-net
+
+  kafka:
+    image: confluentinc/cp-kafka:7.5.0
+    depends_on:
+      - zookeeper
+    environment:
+      KAFKA_BROKER_ID: 1
+      KAFKA_ZOOKEEPER_CONNECT: zookeeper:2181
+      # Explicitly bind to all interfaces for internal Docker traffic
+      KAFKA_LISTENERS: PLAINTEXT://0.0.0.0:9092
+      KAFKA_ADVERTISED_LISTENERS: PLAINTEXT://kafka:9092
+      KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: 1
+    networks:
+      - devroom-net
+
+  postgres:
+    image: postgres:16-alpine
+    restart: always
+    environment:
+      POSTGRES_USER: devroom_user
+      POSTGRES_PASSWORD: devroom_password
+      POSTGRES_DB: devroom_db
+    ports:
+      - "5432:5432"
+    volumes:
+      - pg_data:/var/lib/postgresql/data
+    networks:
+      - devroom-net
+
+  redis:
+    image: redis:7-alpine
+    restart: always
+    command: redis-server --appendonly yes
+    networks:
+      - devroom-net
+
+  node-app-1:
+    build: .
+    restart: always
+    depends_on:
+      - kafka
+      - redis
+      - postgres
+    environment:
+      - SERVER_ID=node-1
+      - DATABASE_URL=postgresql://devroom_user:devroom_password@postgres:5432/devroom_db?schema=public
+      - KAFKA_BROKERS=kafka:9092
+      - REDIS_URL=redis://redis:6379
+    networks:
+      - devroom-net
+
+  node-app-2:
+    build: .
+    restart: always
+    depends_on:
+      - kafka
+      - redis
+      - postgres
+    environment:
+      - SERVER_ID=node-2
+      - DATABASE_URL=postgresql://devroom_user:devroom_password@postgres:5432/devroom_db?schema=public
+      - KAFKA_BROKERS=kafka:9092
+      - REDIS_URL=redis://redis:6379
+    networks:
+      - devroom-net
+
+  nginx:
+    image: nginx:alpine
+    ports:
+      - "8080:80"
+    volumes:
+      - ./nginx.conf:/etc/nginx/nginx.conf:ro
+    depends_on:
+      - node-app-1
+      - node-app-2
+    networks:
+      - devroom-net
+
+networks:
+  devroom-net:
+    driver: bridge
+
+volumes:
+  pg_data:
